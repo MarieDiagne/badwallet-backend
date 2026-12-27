@@ -1,79 +1,104 @@
-# Design Pattern Exam - BadWallet API & Payment Service
+# BadWallet – Backend
+
+API de portefeuille électronique : dépôts, retraits, transferts entre utilisateurs et paiement de factures. Le backend est composé de deux microservices Spring Boot qui communiquent en HTTP.
+
+**Stack :** Java 17 · Spring Boot 3.2 · Spring Data JPA · WebClient · PostgreSQL · Maven
+
+> Projet académique (Licence 3, 2026), réalisé par Marie Diagne.
+
+## L'écosystème BadWallet
+
+| Repo | Rôle | Technologie |
+|---|---|---|
+| **badwallet-backend** (ce repo) | API et logique métier | Spring Boot |
+| [badwallet-dashboard](https://github.com/MarieDiagne/badwallet-dashboard) | Interface web agent et client | Angular |
+| [badwallet-mobile](https://github.com/MarieDiagne/badwallet-mobile) | Application mobile client | Flutter |
 
 ## Architecture
 
-Deux microservices Spring Boot Maven :
+```mermaid
+flowchart LR
+    Web[Dashboard Angular] --> API[badwallet-api :8080]
+    Mobile[App Flutter] --> API
+    API -->|WebClient| PAY[payment-service :8081]
+    API --> DB1[(badwallet_db)]
+    PAY --> DB2[(payment_db)]
+```
 
-| Service | Port | Description |
-|---------|------|-------------|
-| `badwallet-api` | 8080 | Gestion des portefeuilles électroniques |
-| `payment-service` | 8081 | Gestion des factures ISM et WOYAFAL |
+- **badwallet-api** gère les portefeuilles et les transactions. Il sert aussi de proxy vers les factures.
+- **payment-service** gère les factures des services `ISM` et `WOYAFAL`.
+- Chaque service a sa propre base de données.
 
-## Prérequis
+## Fonctionnalités
 
-- Java 17+
-- Maven 3.8+
-- PostgreSQL 14+
+- Création, recherche et liste paginée des portefeuilles
+- Dépôt, et retrait avec 1 % de frais plafonnés à 5 000 XOF
+- Transfert entre portefeuilles, avec contrôle du solde
+- Paiement de la facture du mois ou d'une sélection de factures
+- Historique des transactions
+- Génération de données de test
 
-## Configuration
+## Lancer le projet
 
-### Créer les bases de données
+**Prérequis :** Java 17+, Maven 3.8+, PostgreSQL
+
+1. Récupérer le code, qui se trouve sur la branche `develop` :
+
+```bash
+git clone -b develop https://github.com/MarieDiagne/badwallet-backend.git
+```
+
+2. Créer les bases de données :
 
 ```sql
 CREATE DATABASE badwallet_db;
 CREATE DATABASE payment_db;
 ```
 
-### Variables à adapter dans `application.properties`
-
-```properties
-spring.datasource.username=postgres
-spring.datasource.password=votre_mot_de_passe
-```
-
-## Lancer les projets
+3. Démarrer chaque service dans son propre terminal, avec votre mot de passe PostgreSQL :
 
 ```bash
-# Terminal 1 - badwallet-api
-cd badwallet-api
-mvn spring-boot:run
-
-# Terminal 2 - payment-service
-cd payment-service
-mvn spring-boot:run
+cd badwallet-backend/payment-service
+SPRING_DATASOURCE_PASSWORD=votre_mot_de_passe mvn spring-boot:run
 ```
 
-## Endpoints badwallet-api (port 8080)
+```bash
+cd badwallet-backend/badwallet-api
+SPRING_DATASOURCE_PASSWORD=votre_mot_de_passe mvn spring-boot:run
+```
+
+4. Générer des données de test :
+
+```bash
+curl -X POST "http://localhost:8080/api/wallets/seed?numWallets=10&eventsPerWallet=100"
+curl -X POST "http://localhost:8081/api/factures/seed?numWallets=10"
+```
+
+Le fichier `test.http` contient des exemples de requêtes à lancer depuis VS Code avec l'extension REST Client.
+
+## API principale (port 8080)
 
 | Méthode | Endpoint | Description |
-|---------|----------|-------------|
-| POST | `/api/wallets/seed` | Seeder la BDD |
+|---|---|---|
 | POST | `/api/wallets` | Créer un portefeuille |
-| GET | `/api/wallets?page=0&size=10` | Lister (paginé) |
-| GET | `/api/wallets/{phone}` | Consulter par téléphone |
-| GET | `/api/wallets/{phone}/balance` | Solde uniquement |
-| POST | `/api/wallets/{id}/deposit` | Dépôt |
-| POST | `/api/wallets/withdraw` | Retrait (frais 1% plafonné 5000) |
-| POST | `/api/wallets/transfer` | Transfert entre wallets |
-| POST | `/api/wallets/pay` | Payer facture du mois en cours |
-| POST | `/api/wallets/pay-factures` | Payer factures spécifiques |
-| GET | `/api/wallets/{phone}/transactions` | Historique |
+| GET | `/api/wallets?page=0&size=10` | Lister les portefeuilles |
+| GET | `/api/wallets/{phone}` | Consulter un portefeuille |
+| GET | `/api/wallets/{phone}/balance` | Consulter le solde |
+| GET | `/api/wallets/{phone}/transactions` | Consulter l'historique |
+| POST | `/api/wallets/{id}/deposit` | Faire un dépôt |
+| POST | `/api/wallets/withdraw` | Faire un retrait |
+| POST | `/api/wallets/transfer` | Transférer de l'argent |
+| POST | `/api/wallets/pay` | Payer la facture du mois |
+| POST | `/api/wallets/pay-factures` | Payer plusieurs factures |
 | GET | `/api/external/factures/{code}/current` | Factures impayées du mois |
-| GET | `/api/external/factures/{code}/periode` | Factures sur période |
+| GET | `/api/external/factures/{code}/periode?debut=…&fin=…` | Factures impayées sur une période |
 
-## Stratégie Git (GitFlow)
+## Méthode de travail
 
-```
-main
-└── develop
-    ├── feature/wallet-seeder
-    ├── feature/wallet-creation
-    ├── feature/wallet-listing
-    ├── feature/wallet-consultation
-    ├── feature/transaction-deposit
-    ├── feature/transaction-withdraw
-    ├── feature/transaction-transfer
-    ├── feature/payment-services
-    ├── feature/transaction-history
-    └── feature/proxy-factures
-```
+Développement en GitFlow : une branche `feature/*` par fonctionnalité, intégrée dans `develop`.
+
+## Pistes d'amélioration
+
+- Authentification des utilisateurs (Spring Security, JWT)
+- Tests unitaires et d'intégration
+- Lancement de l'ensemble avec Docker Compose
